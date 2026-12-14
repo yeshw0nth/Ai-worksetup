@@ -1,0 +1,41 @@
+name: CI/CD & Auto Supabase Migration
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+jobs:
+  verify-and-migrate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+
+      - name: Install Dependencies
+        run: npm ci
+
+      - name: Typecheck & Lint (Catch AI Hallucinations)
+        run: |
+          npm run typecheck
+          npm run lint
+
+      - name: Deploy Supabase Migrations (On Merge to Main)
+        if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+        uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      - name: Push SQL Migrations to Live DB
+        if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+        run: |
+          supabase link --project-ref ${{ secrets.SUPABASE_PROJECT_REF }}
+          supabase db push
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
